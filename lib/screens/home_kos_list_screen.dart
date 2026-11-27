@@ -1,9 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/formatters.dart';
 import '../models/kos.dart';
 import '../providers/kos_list_provider.dart';
+import '../repositories/kos_repository.dart';
 import '../widgets/kos_card.dart';
+import '../widgets/kos_filter_sheet.dart';
 import 'about_screen.dart';
 import 'kos_detail_screen.dart';
 
@@ -16,6 +21,9 @@ class HomeKosListScreen extends StatefulWidget {
 }
 
 class _HomeKosListScreenState extends State<HomeKosListScreen> {
+  final TextEditingController _searchController = TextEditingController();
+  Timer? _searchDebounce;
+
   @override
   void initState() {
     super.initState();
@@ -24,10 +32,18 @@ class _HomeKosListScreenState extends State<HomeKosListScreen> {
         return;
       }
       final provider = context.read<KosListProvider>();
+      _searchController.text = provider.filter.keyword;
       if (!provider.hasLoaded && !provider.isLoading) {
         provider.loadKosList();
       }
     });
+  }
+
+  @override
+  void dispose() {
+    _searchDebounce?.cancel();
+    _searchController.dispose();
+    super.dispose();
   }
 
   void _openAbout() {
@@ -46,6 +62,47 @@ class _HomeKosListScreenState extends State<HomeKosListScreen> {
     );
   }
 
+  void _onSearchChanged(String value) {
+    setState(() {});
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 350), () {
+      if (!mounted) {
+        return;
+      }
+      context.read<KosListProvider>().setKeyword(value);
+    });
+  }
+
+  void _onSearchSubmitted(String value) {
+    _searchDebounce?.cancel();
+    context.read<KosListProvider>().setKeyword(value);
+  }
+
+  void _clearSearch() {
+    _searchDebounce?.cancel();
+    _searchController.clear();
+    setState(() {});
+    context.read<KosListProvider>().setKeyword('');
+  }
+
+  Future<void> _openFilterSheet() async {
+    final provider = context.read<KosListProvider>();
+    final updatedFilter = await showKosFilterSheet(
+      context,
+      initialFilter: provider.filter,
+    );
+    if (updatedFilter != null && mounted) {
+      await provider.applyFilter(updatedFilter);
+    }
+  }
+
+  Future<void> _resetAllFilters() async {
+    _searchDebounce?.cancel();
+    _searchController.clear();
+    setState(() {});
+    await context.read<KosListProvider>().resetFilters();
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<KosListProvider>();
@@ -61,7 +118,26 @@ class _HomeKosListScreenState extends State<HomeKosListScreen> {
           ),
         ],
       ),
-      body: _buildBody(context, provider),
+      body: Column(
+        children: [
+          _SearchAndFilterBar(
+            controller: _searchController,
+            hasActiveFilter: provider.hasActiveFilter,
+            onChanged: _onSearchChanged,
+            onSubmitted: _onSearchSubmitted,
+            onClearSearch: _clearSearch,
+            onOpenFilter: _openFilterSheet,
+          ),
+          if (provider.hasActiveFilter)
+            _ActiveFilterSummary(
+              filter: provider.filter,
+              onReset: _resetAllFilters,
+            ),
+          if (provider.isLoading && provider.items.isNotEmpty)
+            const LinearProgressIndicator(minHeight: 2),
+          Expanded(child: _buildBody(context, provider)),
+        ],
+      ),
     );
   }
 
@@ -81,6 +157,17 @@ class _HomeKosListScreenState extends State<HomeKosListScreen> {
     }
 
     if (provider.isEmpty) {
+      if (provider.hasActiveFilter) {
+        return _MessageStateView(
+          icon: Icons.search_off_outlined,
+          title: 'Kos Tidak Ditemukan',
+          message:
+              'Tidak ada kos yang cocok dengan kata kunci atau filter pencarian Anda.',
+          actionLabel: 'Reset Filter',
+          onAction: _resetAllFilters,
+        );
+      }
+
       return _MessageStateView(
         icon: Icons.search_off_outlined,
         title: 'Belum Ada Kos Tersedia',
@@ -103,6 +190,125 @@ class _HomeKosListScreenState extends State<HomeKosListScreen> {
             onTap: () => _openDetail(kos),
           );
         },
+      ),
+    );
+  }
+}
+
+class _SearchAndFilterBar extends StatelessWidget {
+  const _SearchAndFilterBar({
+    required this.controller,
+    required this.hasActiveFilter,
+    required this.onChanged,
+    required this.onSubmitted,
+    required this.onClearSearch,
+    required this.onOpenFilter,
+  });
+
+  final TextEditingController controller;
+  final bool hasActiveFilter;
+  final ValueChanged<String> onChanged;
+  final ValueChanged<String> onSubmitted;
+  final VoidCallback onClearSearch;
+  final VoidCallback onOpenFilter;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: TextField(
+              controller: controller,
+              textInputAction: TextInputAction.search,
+              onChanged: onChanged,
+              onSubmitted: onSubmitted,
+              decoration: InputDecoration(
+                hintText: 'Cari nama kos atau alamat...',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: controller.text.isNotEmpty
+                    ? IconButton(
+                        onPressed: onClearSearch,
+                        icon: const Icon(Icons.clear),
+                        tooltip: 'Hapus kata kunci',
+                      )
+                    : null,
+                border: const OutlineInputBorder(),
+                isDense: true,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Badge(
+            isLabelVisible: hasActiveFilter,
+            child: OutlinedButton.icon(
+              onPressed: onOpenFilter,
+              icon: Icon(
+                Icons.tune,
+                color: hasActiveFilter ? colorScheme.primary : null,
+              ),
+              label: const Text('Filter'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ActiveFilterSummary extends StatelessWidget {
+  const _ActiveFilterSummary({
+    required this.filter,
+    required this.onReset,
+  });
+
+  final KosFilter filter;
+  final VoidCallback onReset;
+
+  @override
+  Widget build(BuildContext context) {
+    final chips = <String>[
+      if (filter.sortBy == KosSortOption.cheapest) 'Termurah',
+      if (filter.kosType != null) filter.kosType!,
+      if (filter.minPrice != null) 'Min ${formatRupiah(filter.minPrice!)}',
+      if (filter.maxPrice != null) 'Maks ${formatRupiah(filter.maxPrice!)}',
+      ...filter.facilities,
+    ];
+
+    if (chips.isEmpty && filter.keyword.trim().isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: chips
+                    .map(
+                      (label) => Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: Chip(
+                          label: Text(label),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                      ),
+                    )
+                    .toList(),
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: onReset,
+            child: const Text('Reset'),
+          ),
+        ],
       ),
     );
   }

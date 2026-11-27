@@ -8,6 +8,7 @@ import 'package:kosfinder/core/supabase_config.dart';
 import 'package:kosfinder/models/kos.dart';
 import 'package:kosfinder/repositories/kos_repository.dart';
 import 'package:kosfinder/screens/kos_detail_screen.dart';
+import 'package:kosfinder/widgets/kos_filter_sheet.dart';
 
 class _FakeKosRepository implements KosRepository {
   _FakeKosRepository(this.onFetch);
@@ -155,7 +156,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Kos Melati Kampus'));
+    final cardTitle = find.text('Kos Melati Kampus');
+    await tester.ensureVisible(cardTitle);
+    await tester.pumpAndSettle();
+    await tester.tap(cardTitle);
     await tester.pumpAndSettle();
 
     expect(find.text('Buka di Google Maps'), findsOneWidget);
@@ -187,5 +191,89 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets(
+      'Pencarian kata kunci menampilkan Kos Tidak Ditemukan dan Reset Filter',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      KosFinderApp(
+        config: _validConfig,
+        kosRepository: _FakeKosRepository(
+          () async => <Kos>[_sampleKos()],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final searchField = find.byType(TextField);
+    await tester.enterText(searchField, 'Tidak Ada');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Kos Tidak Ditemukan'), findsOneWidget);
+    expect(find.text('Reset Filter'), findsOneWidget);
+
+    await tester.tap(find.text('Reset Filter'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Kos Melati Kampus'), findsOneWidget);
+  });
+
+  testWidgets('KosFilterSheet menerapkan filter tipe dan urutan harga termurah',
+      (WidgetTester tester) async {
+    final kosPutra = Kos(
+      id: 'kos-2',
+      ownerId: 'owner-2',
+      name: 'Kos Putra Hemat',
+      address: 'Jl. Ahmad Yani No. 8',
+      distanceMeters: 700,
+      monthlyPrice: 600000,
+      kosType: 'Putra',
+      facilities: const ['WiFi'],
+      availabilityStatus: 'Tersedia',
+      whatsappNumber: '6289876543210',
+      photoUrls: const [],
+      createdAt: DateTime.utc(2026, 11, 28),
+      updatedAt: DateTime.utc(2026, 11, 28),
+    );
+
+    await tester.pumpWidget(
+      KosFinderApp(
+        config: _validConfig,
+        kosRepository: _FakeKosRepository(
+          () async => <Kos>[_sampleKos(), kosPutra],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Filter'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Filter & Urutkan Kos'), findsOneWidget);
+
+    final sheet = find.byType(KosFilterSheet);
+    await tester.tap(
+      find.descendant(of: sheet, matching: find.text('Harga Termurah')),
+    );
+    await tester.tap(
+      find.descendant(of: sheet, matching: find.text('Putra')),
+    );
+    await tester.pumpAndSettle();
+
+    final applyButton = find.descendant(
+      of: sheet,
+      matching: find.text('Terapkan Filter'),
+    );
+    await tester.ensureVisible(applyButton);
+    await tester.pumpAndSettle();
+    await tester.tap(applyButton);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Termurah'), findsOneWidget);
+    expect(find.text('Kos Putra Hemat'), findsOneWidget);
+    expect(find.text('Kos Melati Kampus'), findsNothing);
   });
 }
