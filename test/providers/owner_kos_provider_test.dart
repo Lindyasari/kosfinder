@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -404,5 +405,24 @@ void main() {
       expect(blocked, isNull);
       expect(provider.submitError, contains('tidak memiliki izin'));
     });
+
+    test('loadOwnerKos berhenti loading dan menetapkan error saat request hang',
+        () async {
+      final provider = OwnerKosProvider(
+        repository: _HangingOwnerKosRepository(),
+        requestTimeout: const Duration(milliseconds: 50),
+      );
+
+      await provider.loadOwnerKos('owner-1');
+
+      expect(provider.isLoading, isFalse);
+      expect(provider.hasError, isTrue);
+      expect(provider.errorMessage, contains('koneksi internet'));
+    });
   });
+}
+
+class _HangingOwnerKosRepository implements KosRepository {
+  @override
+  Future<List<Kos>> fetchKosList() => Completer<List<Kos>>().future;
 }

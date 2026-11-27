@@ -10,10 +10,13 @@ import '../repositories/kos_repository.dart';
 
 /// Mengelola state daftar kos dan operasi CRUD milik pemilik kos yang login.
 class OwnerKosProvider extends ChangeNotifier {
-  OwnerKosProvider({KosRepository? repository})
-      : _repository = repository ?? SupabaseKosRepository();
+  OwnerKosProvider({
+    KosRepository? repository,
+    this.requestTimeout = const Duration(seconds: 15),
+  }) : _repository = repository ?? SupabaseKosRepository();
 
   final KosRepository _repository;
+  final Duration requestTimeout;
 
   List<Kos> _items = const <Kos>[];
   bool _isLoading = false;
@@ -45,7 +48,7 @@ class OwnerKosProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final result = await _fetchByOwner(ownerId);
+      final result = await _fetchByOwner(ownerId).timeout(requestTimeout);
       _items = List<Kos>.unmodifiable(result);
       _loadedOwnerId = ownerId;
       _hasLoaded = true;
@@ -99,7 +102,9 @@ class OwnerKosProvider extends ChangeNotifier {
     final uploadedUrls = <String>[];
     try {
       for (final photo in newPhotos) {
-        final url = await repo.uploadKosPhoto(ownerId: ownerId, photo: photo);
+        final url = await repo
+            .uploadKosPhoto(ownerId: ownerId, photo: photo)
+            .timeout(requestTimeout);
         uploadedUrls.add(url);
       }
 
@@ -122,7 +127,7 @@ class OwnerKosProvider extends ChangeNotifier {
         updatedAt: now,
       );
 
-      final created = await repo.createKos(payload);
+      final created = await repo.createKos(payload).timeout(requestTimeout);
       _items = List<Kos>.unmodifiable(<Kos>[created, ..._items]);
       _loadedOwnerId ??= ownerId;
       _hasLoaded = true;
@@ -188,7 +193,9 @@ class OwnerKosProvider extends ChangeNotifier {
     final newlyUploadedUrls = <String>[];
     try {
       for (final photo in newPhotos) {
-        final url = await repo.uploadKosPhoto(ownerId: ownerId, photo: photo);
+        final url = await repo
+            .uploadKosPhoto(ownerId: ownerId, photo: photo)
+            .timeout(requestTimeout);
         newlyUploadedUrls.add(url);
       }
 
@@ -215,7 +222,8 @@ class OwnerKosProvider extends ChangeNotifier {
         updatedAt: DateTime.now().toUtc(),
       );
 
-      final updated = await repo.updateKos(updatedPayload);
+      final updated =
+          await repo.updateKos(updatedPayload).timeout(requestTimeout);
       _items = List<Kos>.unmodifiable(
         _items.map((item) => item.id == updated.id ? updated : item),
       );
@@ -263,11 +271,13 @@ class OwnerKosProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final updated = await repo.updateAvailabilityStatus(
-        kosId: kos.id,
-        ownerId: ownerId,
-        status: nextStatus,
-      );
+      final updated = await repo
+          .updateAvailabilityStatus(
+            kosId: kos.id,
+            ownerId: ownerId,
+            status: nextStatus,
+          )
+          .timeout(requestTimeout);
       _items = List<Kos>.unmodifiable(
         _items.map((item) => item.id == updated.id ? updated : item),
       );
@@ -307,7 +317,9 @@ class OwnerKosProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      await repo.deleteKos(kosId: kos.id, ownerId: ownerId);
+      await repo
+          .deleteKos(kosId: kos.id, ownerId: ownerId)
+          .timeout(requestTimeout);
       _items = List<Kos>.unmodifiable(
         _items.where((item) => item.id != kos.id),
       );

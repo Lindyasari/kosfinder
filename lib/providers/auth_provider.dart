@@ -9,10 +9,13 @@ import '../repositories/auth_repository.dart';
 
 /// Mengelola state autentikasi pengguna, peran tetap, loading, dan error koneksi.
 class AuthProvider extends ChangeNotifier {
-  AuthProvider({AuthRepository? repository})
-      : _repository = repository ?? SupabaseAuthRepository();
+  AuthProvider({
+    AuthRepository? repository,
+    this.requestTimeout = const Duration(seconds: 15),
+  }) : _repository = repository ?? SupabaseAuthRepository();
 
   final AuthRepository _repository;
+  final Duration requestTimeout;
 
   UserProfile? _profile;
   bool _isLoading = false;
@@ -41,7 +44,7 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      _profile = await _repository.getCurrentProfile();
+      _profile = await _repository.getCurrentProfile().timeout(requestTimeout);
     } catch (error) {
       _profile = null;
       _errorMessage = _mapErrorMessage(error);
@@ -66,10 +69,12 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      _profile = await _repository.signIn(
-        email: email,
-        password: password,
-      );
+      _profile = await _repository
+          .signIn(
+            email: email,
+            password: password,
+          )
+          .timeout(requestTimeout);
       _isInitialized = true;
       return true;
     } catch (error) {
@@ -96,11 +101,13 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      _profile = await _repository.signUp(
-        email: email,
-        password: password,
-        role: role,
-      );
+      _profile = await _repository
+          .signUp(
+            email: email,
+            password: password,
+            role: role,
+          )
+          .timeout(requestTimeout);
       _isInitialized = true;
       return true;
     } catch (error) {

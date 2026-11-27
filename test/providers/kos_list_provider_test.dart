@@ -148,5 +148,20 @@ void main() {
       expect(provider.items.length, 1);
       expect(provider.items.first.name, 'Kos Cendana');
     });
+
+    test('menghentikan loading dan menampilkan error saat request timeout (hang)',
+        () async {
+      final hangingCompleter = Completer<List<Kos>>();
+      final provider = KosListProvider(
+        repository: _FakeKosRepository(onFetch: () => hangingCompleter.future),
+        requestTimeout: const Duration(milliseconds: 50),
+      );
+
+      await provider.loadKosList();
+
+      expect(provider.isLoading, isFalse);
+      expect(provider.hasError, isTrue);
+      expect(provider.errorMessage, contains('koneksi internet'));
+    });
   });
 }

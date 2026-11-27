@@ -199,6 +199,19 @@ class _HomeKosListScreenState extends State<HomeKosListScreen> {
             ),
           if (provider.isLoading && provider.items.isNotEmpty)
             const LinearProgressIndicator(minHeight: 2),
+          if (provider.hasError && provider.items.isNotEmpty)
+            MaterialBanner(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              content: Text(
+                provider.errorMessage ?? 'Gagal memperbarui daftar kos.',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: provider.loadKosList,
+                  child: const Text('Coba Lagi'),
+                ),
+              ],
+            ),
           Expanded(child: _buildBody(context, provider)),
         ],
       ),

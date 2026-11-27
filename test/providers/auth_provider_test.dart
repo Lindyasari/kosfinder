@@ -246,5 +246,30 @@ void main() {
       expect(dbErrorProvider.isGuest, isTrue);
       expect(dbErrorProvider.errorMessage, contains('profil'));
     });
+
+    test('restoreSession dan signIn berhenti loading saat request hang',
+        () async {
+      final provider = AuthProvider(
+        repository: _FakeAuthRepository(
+          onGetCurrentProfile: () => Completer<UserProfile?>().future,
+          onSignIn: (_, _) => Completer<UserProfile>().future,
+        ),
+        requestTimeout: const Duration(milliseconds: 50),
+      );
+
+      await provider.restoreSession();
+      expect(provider.isLoading, isFalse);
+      expect(provider.isInitialized, isTrue);
+      expect(provider.hasError, isTrue);
+      expect(provider.errorMessage, contains('koneksi'));
+
+      final ok = await provider.signIn(
+        email: 'pemilik@example.com',
+        password: 'password123',
+      );
+      expect(ok, isFalse);
+      expect(provider.isLoading, isFalse);
+      expect(provider.errorMessage, contains('koneksi'));
+    });
   });
 }

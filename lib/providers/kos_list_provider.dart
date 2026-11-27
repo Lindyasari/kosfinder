@@ -9,10 +9,13 @@ import '../repositories/kos_repository.dart';
 
 /// Mengelola state daftar kos publik beserta pencarian, filter, dan pengurutan.
 class KosListProvider extends ChangeNotifier {
-  KosListProvider({KosRepository? repository})
-      : _repository = repository ?? SupabaseKosRepository();
+  KosListProvider({
+    KosRepository? repository,
+    this.requestTimeout = const Duration(seconds: 15),
+  }) : _repository = repository ?? SupabaseKosRepository();
 
   final KosRepository _repository;
+  final Duration requestTimeout;
 
   List<Kos> _items = const <Kos>[];
   KosFilter _filter = const KosFilter();
@@ -39,7 +42,7 @@ class KosListProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final result = await _fetchWithCurrentFilter();
+      final result = await _fetchWithCurrentFilter().timeout(requestTimeout);
       if (token != _requestToken) {
         return;
       }
