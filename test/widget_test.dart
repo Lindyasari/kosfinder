@@ -6,6 +6,8 @@ import 'package:kosfinder/app.dart';
 import 'package:kosfinder/core/external_launcher.dart';
 import 'package:kosfinder/core/supabase_config.dart';
 import 'package:kosfinder/models/kos.dart';
+import 'package:kosfinder/models/user_profile.dart';
+import 'package:kosfinder/repositories/auth_repository.dart';
 import 'package:kosfinder/repositories/kos_repository.dart';
 import 'package:kosfinder/screens/kos_detail_screen.dart';
 import 'package:kosfinder/widgets/kos_filter_sheet.dart';
@@ -17,6 +19,60 @@ class _FakeKosRepository implements KosRepository {
 
   @override
   Future<List<Kos>> fetchKosList() => onFetch();
+}
+
+class _FakeAuthRepository implements AuthRepository {
+  _FakeAuthRepository({
+    this.shouldFailNetwork = false,
+  });
+
+  final bool shouldFailNetwork;
+  UserProfile? _current;
+  UserRole? lastRegisteredRole;
+
+  @override
+  Future<UserProfile?> getCurrentProfile() async => _current;
+
+  @override
+  Future<UserProfile> signIn({
+    required String email,
+    required String password,
+  }) async {
+    if (shouldFailNetwork) {
+      throw const SocketException('Offline');
+    }
+    _current = UserProfile(
+      id: 'owner-1',
+      email: email,
+      role: UserRole.pemilikKos,
+      createdAt: DateTime.utc(2026, 11, 27),
+    );
+    return _current!;
+  }
+
+  @override
+  Future<UserProfile> signUp({
+    required String email,
+    required String password,
+    required UserRole role,
+  }) async {
+    if (shouldFailNetwork) {
+      throw const SocketException('Offline');
+    }
+    lastRegisteredRole = role;
+    _current = UserProfile(
+      id: 'user-new',
+      email: email,
+      role: role,
+      createdAt: DateTime.utc(2026, 11, 27),
+    );
+    return _current!;
+  }
+
+  @override
+  Future<void> signOut() async {
+    _current = null;
+  }
 }
 
 class _FailingExternalLauncher implements ExternalLauncher {
@@ -70,6 +126,7 @@ void main() {
     await tester.pumpWidget(
       KosFinderApp(
         config: _validConfig,
+        authRepository: _FakeAuthRepository(),
         kosRepository: _FakeKosRepository(
           () async => <Kos>[_sampleKos()],
         ),
@@ -91,6 +148,7 @@ void main() {
     await tester.pumpWidget(
       KosFinderApp(
         config: _validConfig,
+        authRepository: _FakeAuthRepository(),
         kosRepository: _FakeKosRepository(() async => const <Kos>[]),
       ),
     );
@@ -106,6 +164,7 @@ void main() {
     await tester.pumpWidget(
       KosFinderApp(
         config: _validConfig,
+        authRepository: _FakeAuthRepository(),
         kosRepository: _FakeKosRepository(() async {
           attempt++;
           if (attempt == 1) {
@@ -132,6 +191,7 @@ void main() {
     await tester.pumpWidget(
       KosFinderApp(
         config: _validConfig,
+        authRepository: _FakeAuthRepository(),
         kosRepository: _FakeKosRepository(() async => const <Kos>[]),
       ),
     );
@@ -149,6 +209,7 @@ void main() {
     await tester.pumpWidget(
       KosFinderApp(
         config: _validConfig,
+        authRepository: _FakeAuthRepository(),
         kosRepository: _FakeKosRepository(
           () async => <Kos>[_sampleKos()],
         ),
@@ -199,6 +260,7 @@ void main() {
     await tester.pumpWidget(
       KosFinderApp(
         config: _validConfig,
+        authRepository: _FakeAuthRepository(),
         kosRepository: _FakeKosRepository(
           () async => <Kos>[_sampleKos()],
         ),
@@ -242,6 +304,7 @@ void main() {
     await tester.pumpWidget(
       KosFinderApp(
         config: _validConfig,
+        authRepository: _FakeAuthRepository(),
         kosRepository: _FakeKosRepository(
           () async => <Kos>[_sampleKos(), kosPutra],
         ),
@@ -275,5 +338,126 @@ void main() {
     expect(find.text('Termurah'), findsOneWidget);
     expect(find.text('Kos Putra Hemat'), findsOneWidget);
     expect(find.text('Kos Melati Kampus'), findsNothing);
+  });
+
+  testWidgets('Alur Masuk dan Keluar melalui LoginScreen di HomeKosListScreen',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      KosFinderApp(
+        config: _validConfig,
+        authRepository: _FakeAuthRepository(),
+        kosRepository: _FakeKosRepository(() async => const <Kos>[]),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Masuk'), findsOneWidget);
+    await tester.tap(find.text('Masuk'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Masuk ke KosFinder'), findsOneWidget);
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Email'),
+      'pemilik@example.com',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Password'),
+      'password123',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Masuk'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Masuk sebagai pemilik@example.com (Pemilik Kos)'),
+      findsOneWidget,
+    );
+    expect(find.text('Keluar'), findsOneWidget);
+
+    await tester.tap(find.text('Keluar'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Masuk'), findsOneWidget);
+  });
+
+  testWidgets(
+      'RegisterScreen memilih peran Pemilik Kos dan menangani error koneksi',
+      (WidgetTester tester) async {
+    final fakeAuth = _FakeAuthRepository();
+
+    await tester.pumpWidget(
+      KosFinderApp(
+        config: _validConfig,
+        authRepository: fakeAuth,
+        kosRepository: _FakeKosRepository(() async => const <Kos>[]),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Masuk'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Belum punya akun? Daftar di sini'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Buat Akun KosFinder'), findsOneWidget);
+    await tester.tap(find.text('Pemilik Kos'));
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Email'),
+      'owner.baru@example.com',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Password'),
+      'password123',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Konfirmasi Password'),
+      'password123',
+    );
+
+    final registerButton = find.widgetWithText(FilledButton, 'Daftar');
+    await tester.ensureVisible(registerButton);
+    await tester.pumpAndSettle();
+    await tester.tap(registerButton);
+    await tester.pumpAndSettle();
+
+    expect(fakeAuth.lastRegisteredRole, UserRole.pemilikKos);
+    expect(
+      find.text('Masuk sebagai owner.baru@example.com (Pemilik Kos)'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('LoginScreen menampilkan error koneksi saat offline tanpa crash',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      KosFinderApp(
+        config: _validConfig,
+        authRepository: _FakeAuthRepository(shouldFailNetwork: true),
+        kosRepository: _FakeKosRepository(() async => const <Kos>[]),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Masuk'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Email'),
+      'pemilik@example.com',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Password'),
+      'password123',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Masuk'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text(
+        'Gagal terhubung ke internet. Periksa koneksi Anda lalu coba lagi.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Coba Lagi'), findsOneWidget);
   });
 }

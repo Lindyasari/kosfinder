@@ -5,12 +5,14 @@ import 'package:provider/provider.dart';
 
 import '../core/formatters.dart';
 import '../models/kos.dart';
+import '../providers/auth_provider.dart';
 import '../providers/kos_list_provider.dart';
 import '../repositories/kos_repository.dart';
 import '../widgets/kos_card.dart';
 import '../widgets/kos_filter_sheet.dart';
 import 'about_screen.dart';
 import 'kos_detail_screen.dart';
+import 'login_screen.dart';
 
 /// Beranda utama daftar kos publik untuk pencari kos (termasuk mode guest).
 class HomeKosListScreen extends StatefulWidget {
@@ -62,6 +64,36 @@ class _HomeKosListScreenState extends State<HomeKosListScreen> {
     );
   }
 
+  void _openLogin() {
+    context.read<AuthProvider>().clearError();
+    Navigator.of(context).push(
+      MaterialPageRoute<bool>(
+        builder: (_) => const LoginScreen(),
+      ),
+    );
+  }
+
+  Future<void> _handleSignOut() async {
+    final authProvider = context.read<AuthProvider>();
+    final ok = await authProvider.signOut();
+    if (!mounted) {
+      return;
+    }
+    if (ok) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('Anda telah keluar dari akun.')),
+        );
+    } else if (authProvider.errorMessage != null) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text(authProvider.errorMessage!)),
+        );
+    }
+  }
+
   void _onSearchChanged(String value) {
     setState(() {});
     _searchDebounce?.cancel();
@@ -106,11 +138,24 @@ class _HomeKosListScreenState extends State<HomeKosListScreen> {
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<KosListProvider>();
+    final authProvider = context.watch<AuthProvider>();
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('KosFinder'),
         actions: [
+          if (authProvider.isGuest)
+            TextButton.icon(
+              onPressed: _openLogin,
+              icon: const Icon(Icons.login),
+              label: const Text('Masuk'),
+            )
+          else
+            TextButton.icon(
+              onPressed: authProvider.isLoading ? null : _handleSignOut,
+              icon: const Icon(Icons.logout),
+              label: const Text('Keluar'),
+            ),
           IconButton(
             onPressed: _openAbout,
             icon: const Icon(Icons.info_outline),
@@ -120,6 +165,11 @@ class _HomeKosListScreenState extends State<HomeKosListScreen> {
       ),
       body: Column(
         children: [
+          if (authProvider.isLoggedIn)
+            _LoggedInAccountBar(
+              email: authProvider.profile!.email,
+              roleLabel: authProvider.role!.label,
+            ),
           _SearchAndFilterBar(
             controller: _searchController,
             hasActiveFilter: provider.hasActiveFilter,
@@ -190,6 +240,48 @@ class _HomeKosListScreenState extends State<HomeKosListScreen> {
             onTap: () => _openDetail(kos),
           );
         },
+      ),
+    );
+  }
+}
+
+class _LoggedInAccountBar extends StatelessWidget {
+  const _LoggedInAccountBar({
+    required this.email,
+    required this.roleLabel,
+  });
+
+  final String email;
+  final String roleLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final text = email.isNotEmpty ? '$email ($roleLabel)' : roleLabel;
+
+    return Container(
+      width: double.infinity,
+      color: colorScheme.primaryContainer.withAlpha(120),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      child: Row(
+        children: [
+          Icon(
+            Icons.verified_user_outlined,
+            size: 16,
+            color: colorScheme.primary,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Masuk sebagai $text',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontWeight: FontWeight.w500,
+                  ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
       ),
     );
   }

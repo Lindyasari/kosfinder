@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'core/supabase_config.dart';
+import 'providers/auth_provider.dart';
 import 'providers/kos_list_provider.dart';
+import 'repositories/auth_repository.dart';
 import 'repositories/kos_repository.dart';
 import 'screens/home_kos_list_screen.dart';
 
@@ -13,17 +15,28 @@ class KosFinderApp extends StatelessWidget {
     this.config = const SupabaseConfig(url: '', anonKey: ''),
     this.configError,
     this.kosRepository,
+    this.authRepository,
   });
 
   final SupabaseConfig config;
   final String? configError;
   final KosRepository? kosRepository;
+  final AuthRepository? authRepository;
 
   @override
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
         Provider<SupabaseConfig>.value(value: config),
+        ChangeNotifierProvider<AuthProvider>(
+          create: (_) {
+            final provider = AuthProvider(repository: authRepository);
+            if (configError == null || authRepository != null) {
+              provider.restoreSession();
+            }
+            return provider;
+          },
+        ),
         ChangeNotifierProvider<KosListProvider>(
           create: (_) => KosListProvider(repository: kosRepository),
         ),
