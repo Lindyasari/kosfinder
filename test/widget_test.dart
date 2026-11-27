@@ -1,6 +1,43 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kosfinder/app.dart';
 import 'package:kosfinder/core/supabase_config.dart';
+import 'package:kosfinder/models/kos.dart';
+import 'package:kosfinder/repositories/kos_repository.dart';
+
+class _FakeKosRepository implements KosRepository {
+  _FakeKosRepository(this.onFetch);
+
+  final Future<List<Kos>> Function() onFetch;
+
+  @override
+  Future<List<Kos>> fetchKosList() => onFetch();
+}
+
+Kos _sampleKos() {
+  return Kos(
+    id: 'kos-1',
+    ownerId: 'owner-1',
+    name: 'Kos Melati Kampus',
+    address: 'Jl. Udayana No. 12',
+    distanceMeters: 500,
+    monthlyPrice: 850000,
+    kosType: 'Putri',
+    facilities: const ['WiFi', 'AC'],
+    availabilityStatus: 'Tersedia',
+    whatsappNumber: '6281234567890',
+    photoUrls: const [],
+    createdAt: DateTime.utc(2026, 11, 27),
+    updatedAt: DateTime.utc(2026, 11, 27),
+  );
+}
+
+const _validConfig = SupabaseConfig(
+  url: 'https://contoh-proyek.supabase.co',
+  anonKey: 'anon-key-contoh',
+);
 
 void main() {
   testWidgets('Menampilkan pesan error konfigurasi saat configError ada', (
@@ -17,19 +54,83 @@ void main() {
     expect(find.text('SUPABASE_URL belum diatur.'), findsOneWidget);
   });
 
-  testWidgets('Menampilkan shell awal saat konfigurasi siap', (
+  testWidgets('HomeKosListScreen menampilkan daftar kos dari repository', (
     WidgetTester tester,
   ) async {
-    const validConfig = SupabaseConfig(
-      url: 'https://contoh-proyek.supabase.co',
-      anonKey: 'anon-key-contoh',
-    );
-
     await tester.pumpWidget(
-      const KosFinderApp(config: validConfig),
+      KosFinderApp(
+        config: _validConfig,
+        kosRepository: _FakeKosRepository(
+          () async => <Kos>[_sampleKos()],
+        ),
+      ),
     );
+    await tester.pumpAndSettle();
 
     expect(find.text('KosFinder'), findsOneWidget);
-    expect(find.text('KosFinder Siap Digunakan'), findsOneWidget);
+    expect(find.text('Kos Melati Kampus'), findsOneWidget);
+    expect(find.text('Rp 850.000 / bulan'), findsOneWidget);
+    expect(find.text('Jl. Udayana No. 12 • 500 m'), findsOneWidget);
+    expect(find.text('Putri'), findsOneWidget);
+    expect(find.text('Tersedia'), findsOneWidget);
+  });
+
+  testWidgets('HomeKosListScreen menampilkan empty state ketika data kosong', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      KosFinderApp(
+        config: _validConfig,
+        kosRepository: _FakeKosRepository(() async => const <Kos>[]),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Belum Ada Kos Tersedia'), findsOneWidget);
+    expect(find.text('Muat Ulang'), findsOneWidget);
+  });
+
+  testWidgets('HomeKosListScreen menampilkan tombol Coba Lagi saat koneksi gagal',
+      (WidgetTester tester) async {
+    var attempt = 0;
+    await tester.pumpWidget(
+      KosFinderApp(
+        config: _validConfig,
+        kosRepository: _FakeKosRepository(() async {
+          attempt++;
+          if (attempt == 1) {
+            throw const SocketException('Offline');
+          }
+          return <Kos>[_sampleKos()];
+        }),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Gagal Memuat Data'), findsOneWidget);
+    expect(find.text('Coba Lagi'), findsOneWidget);
+
+    await tester.tap(find.text('Coba Lagi'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Kos Melati Kampus'), findsOneWidget);
+  });
+
+  testWidgets('Navigasi ke AboutScreen menampilkan NIM dan Nama pengembang', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      KosFinderApp(
+        config: _validConfig,
+        kosRepository: _FakeKosRepository(() async => const <Kos>[]),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.info_outline));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tentang Aplikasi'), findsOneWidget);
+    expect(find.text('2415051017 - Ni Komang Tri Lindyasari'), findsOneWidget);
   });
 }
