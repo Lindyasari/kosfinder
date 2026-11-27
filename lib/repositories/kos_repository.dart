@@ -1,6 +1,52 @@
+import 'dart:typed_data';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/kos.dart';
+
+/// Nama bucket Supabase Storage untuk foto listing kos.
+const String kosPhotosBucket = 'kos-photos';
+
+/// Pengecualian ketika operasi tulis/hapus kos ditolak karena kepemilikan/RLS.
+class KosPermissionException implements Exception {
+  const KosPermissionException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// Data biner foto lokal yang siap diunggah ke Supabase Storage.
+class KosPhotoUpload {
+  const KosPhotoUpload({
+    required this.fileName,
+    required this.bytes,
+    required this.contentType,
+  });
+
+  final String fileName;
+  final Uint8List bytes;
+  final String contentType;
+}
+
+/// Mengekstrak object path di bucket `kos-photos` dari public URL Supabase.
+String? extractKosPhotoStoragePath(String publicUrl) {
+  final uri = Uri.tryParse(publicUrl);
+  if (uri == null) {
+    return null;
+  }
+  const marker = '/object/public/$kosPhotosBucket/';
+  final index = uri.path.indexOf(marker);
+  if (index == -1) {
+    return null;
+  }
+  final rawPath = uri.path.substring(index + marker.length);
+  if (rawPath.isEmpty) {
+    return null;
+  }
+  return Uri.decodeComponent(rawPath);
+}
 
 /// Pilihan pengurutan daftar kos di beranda.
 enum KosSortOption {
@@ -127,13 +173,34 @@ abstract class KosSearchRepository implements KosRepository {
   Future<List<Kos>> searchKos(KosFilter filter);
 }
 
-/// Kontrak tambahan untuk membaca daftar kos milik pemilik tertentu.
+/// Kontrak tambahan untuk operasi baca & CRUD kos milik pemilik tertentu.
 abstract class OwnerKosRepository implements KosRepository {
   /// Mengambil daftar kos yang dimiliki oleh [ownerId].
   Future<List<Kos>> fetchKosByOwner(String ownerId);
+
+  /// Mengunggah satu foto ke `<ownerId>/<file>` di bucket `kos-photos`.
+  Future<String> uploadKosPhoto({
+    required String ownerId,
+    required KosPhotoUpload photo,
+  });
+
+  /// Menghapus foto di bucket `kos-photos` berdasarkan public URL-nya.
+  Future<void> deleteKosPhotoByUrl(String publicUrl);
+
+  /// Menambahkan listing kos baru ke database.
+  Future<Kos> createKos(Kos kos);
+
+  /// Memperbarui listing kos milik `ownerId`.
+  Future<Kos> updateKos(Kos kos);
+
+  /// Menghapus listing kos milik `ownerId`.
+  Future<void> deleteKos({
+    required String kosId,
+    required String ownerId,
+  });
 }
 
-/// Implementasi [KosRepository], [KosSearchRepository], dan [OwnerKosRepository] menggunakan Supabase PostgREST.
+/// Implementasi [KosRepository], [KosSearchRepository], dan [OwnerKosRepository] menggunakan Supabase.
 class SupabaseKosRepository
     implements KosSearchRepository, OwnerKosRepository {
   SupabaseKosRepository({this.client});
@@ -156,6 +223,85 @@ class SupabaseKosRepository
     return response
         .map<Kos>((row) => Kos.fromJson(Map<String, dynamic>.from(row)))
         .toList();
+  }
+
+  @override
+  Future<String> uploadKosPhoto({
+    required String ownerId,
+    required KosPhotoUpload photo,
+  }) async {
+    final safeName = photo.fileName.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
+    final storagePath =
+        '$ownerId/${DateTime.now().microsecondsSinceEpoch}_$safeName';
+
+    await _supabase.storage.from(kosPhotosBucket).uploadBinary(
+          storagePath,
+          photo.bytes,
+          fileOptions: FileOptions(
+            contentType: photo.contentType,
+            upsert: false,
+          ),
+        );
+
+    return _supabase.storage.from(kosPhotosBucket).getPublicUrl(storagePath);
+  }
+
+  @override
+  Future<void> deleteKosPhotoByUrl(String publicUrl) async {
+    final storagePath = extractKosPhotoStoragePath(publicUrl);
+    if (storagePath == null) {
+      return;
+    }
+    await _supabase.storage.from(kosPhotosBucket).remove(<String>[storagePath]);
+  }
+
+  @override
+  Future<Kos> createKos(Kos kos) async {
+    final row = await _supabase
+        .from('kos')
+        .insert(kos.toWriteJson())
+        .select()
+        .single();
+
+    return Kos.fromJson(Map<String, dynamic>.from(row));
+  }
+
+  @override
+  Future<Kos> updateKos(Kos kos) async {
+    final row = await _supabase
+        .from('kos')
+        .update(kos.toWriteJson())
+        .eq('id', kos.id)
+        .eq('owner_id', kos.ownerId)
+        .select()
+        .maybeSingle();
+
+    if (row == null) {
+      throw const KosPermissionException(
+        'Kos tidak ditemukan atau Anda tidak memiliki izin mengubah kos ini.',
+      );
+    }
+
+    return Kos.fromJson(Map<String, dynamic>.from(row));
+  }
+
+  @override
+  Future<void> deleteKos({
+    required String kosId,
+    required String ownerId,
+  }) async {
+    final rows = await _supabase
+        .from('kos')
+        .delete()
+        .eq('id', kosId)
+        .eq('owner_id', ownerId)
+        .select('id');
+
+    if (rows.isEmpty) {
+      throw const KosPermissionException(
+        'Kos tidak ditemukan atau Anda tidak memiliki izin menghapus kos ini.',
+      );
+    }
   }
 
   @override
