@@ -24,7 +24,8 @@ class _FakeKosRepository implements KosRepository {
 class _FakeAuthRepository implements AuthRepository {
   _FakeAuthRepository({
     this.shouldFailNetwork = false,
-  });
+    UserProfile? initialProfile,
+  }) : _current = initialProfile;
 
   final bool shouldFailNetwork;
   UserProfile? _current;
@@ -459,5 +460,108 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Coba Lagi'), findsOneWidget);
+  });
+
+  testWidgets(
+      'Pemilik Kos dapat membuka OwnerKosListScreen dan hanya melihat kos miliknya',
+      (WidgetTester tester) async {
+    final otherOwnerKos = Kos(
+      id: 'kos-other',
+      ownerId: 'owner-2',
+      name: 'Kos Pemilik Lain',
+      address: 'Jl. Kartini No. 9',
+      distanceMeters: 800,
+      monthlyPrice: 950000,
+      kosType: 'Campur',
+      facilities: const ['WiFi'],
+      availabilityStatus: 'Tersedia',
+      whatsappNumber: '6289876543210',
+      photoUrls: const [],
+      createdAt: DateTime.utc(2026, 11, 27),
+      updatedAt: DateTime.utc(2026, 11, 27),
+    );
+
+    await tester.pumpWidget(
+      KosFinderApp(
+        config: _validConfig,
+        authRepository: _FakeAuthRepository(
+          initialProfile: UserProfile(
+            id: 'owner-1',
+            email: 'pemilik@example.com',
+            role: UserRole.pemilikKos,
+            createdAt: DateTime.utc(2026, 11, 27),
+          ),
+        ),
+        kosRepository: _FakeKosRepository(
+          () async => <Kos>[_sampleKos(), otherOwnerKos],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Kelola Kos'), findsOneWidget);
+    await tester.tap(find.text('Kelola Kos'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Kelola Kos Saya'), findsOneWidget);
+    expect(find.text('Kos Melati Kampus'), findsOneWidget);
+    expect(find.text('Kos Pemilik Lain'), findsNothing);
+  });
+
+  testWidgets(
+      'Role guard menolak Pencari Kos dan Guest mengakses area pemilik',
+      (WidgetTester tester) async {
+    // Uji role Pencari Kos
+    await tester.pumpWidget(
+      KosFinderApp(
+        config: _validConfig,
+        authRepository: _FakeAuthRepository(
+          initialProfile: UserProfile(
+            id: 'seeker-1',
+            email: 'mhs@example.com',
+            role: UserRole.pencariKos,
+            createdAt: DateTime.utc(2026, 11, 27),
+          ),
+        ),
+        kosRepository: _FakeKosRepository(() async => const <Kos>[]),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Kelola Kos'), findsNothing);
+
+    final BuildContext seekerContext =
+        tester.element(find.text('KosFinder'));
+    Navigator.of(seekerContext).pushNamed(KosFinderApp.ownerKosRoute);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Akses Ditolak'), findsOneWidget);
+    expect(
+      find.text(
+        'Halaman ini hanya dapat diakses oleh pengguna dengan peran Pemilik Kos.',
+      ),
+      findsOneWidget,
+    );
+
+    // Uji mode Guest
+    await tester.pumpWidget(
+      KosFinderApp(
+        key: const ValueKey<String>('guest_app'),
+        config: _validConfig,
+        authRepository: _FakeAuthRepository(),
+        kosRepository: _FakeKosRepository(() async => const <Kos>[]),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Kelola Kos'), findsNothing);
+
+    final BuildContext guestContext =
+        tester.element(find.text('KosFinder'));
+    Navigator.of(guestContext).pushNamed(KosFinderApp.ownerKosRoute);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Akses Ditolak'), findsOneWidget);
+    expect(find.text('Masuk sebagai Pemilik Kos'), findsOneWidget);
   });
 }

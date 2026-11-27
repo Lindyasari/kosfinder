@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../app.dart';
 import '../core/formatters.dart';
 import '../models/kos.dart';
 import '../providers/auth_provider.dart';
 import '../providers/kos_list_provider.dart';
+import '../providers/owner_kos_provider.dart';
 import '../repositories/kos_repository.dart';
 import '../widgets/kos_card.dart';
 import '../widgets/kos_filter_sheet.dart';
@@ -73,13 +75,19 @@ class _HomeKosListScreenState extends State<HomeKosListScreen> {
     );
   }
 
+  void _openOwnerKos() {
+    Navigator.of(context).pushNamed(KosFinderApp.ownerKosRoute);
+  }
+
   Future<void> _handleSignOut() async {
     final authProvider = context.read<AuthProvider>();
+    final ownerKosProvider = context.read<OwnerKosProvider>();
     final ok = await authProvider.signOut();
     if (!mounted) {
       return;
     }
     if (ok) {
+      ownerKosProvider.clear();
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
@@ -144,6 +152,12 @@ class _HomeKosListScreenState extends State<HomeKosListScreen> {
       appBar: AppBar(
         title: const Text('KosFinder'),
         actions: [
+          if (authProvider.isPemilikKos)
+            TextButton.icon(
+              onPressed: _openOwnerKos,
+              icon: const Icon(Icons.storefront_outlined),
+              label: const Text('Kelola Kos'),
+            ),
           if (authProvider.isGuest)
             TextButton.icon(
               onPressed: _openLogin,

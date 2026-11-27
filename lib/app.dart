@@ -4,9 +4,11 @@ import 'package:provider/provider.dart';
 import 'core/supabase_config.dart';
 import 'providers/auth_provider.dart';
 import 'providers/kos_list_provider.dart';
+import 'providers/owner_kos_provider.dart';
 import 'repositories/auth_repository.dart';
 import 'repositories/kos_repository.dart';
 import 'screens/home_kos_list_screen.dart';
+import 'screens/owner_kos_list_screen.dart';
 
 /// Root widget aplikasi KosFinder.
 class KosFinderApp extends StatelessWidget {
@@ -17,6 +19,8 @@ class KosFinderApp extends StatelessWidget {
     this.kosRepository,
     this.authRepository,
   });
+
+  static const String ownerKosRoute = '/owner-kos';
 
   final SupabaseConfig config;
   final String? configError;
@@ -40,6 +44,9 @@ class KosFinderApp extends StatelessWidget {
         ChangeNotifierProvider<KosListProvider>(
           create: (_) => KosListProvider(repository: kosRepository),
         ),
+        ChangeNotifierProvider<OwnerKosProvider>(
+          create: (_) => OwnerKosProvider(repository: kosRepository),
+        ),
       ],
       child: MaterialApp(
         title: 'KosFinder',
@@ -51,6 +58,9 @@ class KosFinderApp extends StatelessWidget {
         home: configError != null
             ? _StartupConfigErrorScreen(message: configError!)
             : const HomeKosListScreen(),
+        routes: <String, WidgetBuilder>{
+          ownerKosRoute: (_) => const OwnerKosListScreen(),
+        },
       ),
     );
   }

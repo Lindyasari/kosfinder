@@ -127,8 +127,15 @@ abstract class KosSearchRepository implements KosRepository {
   Future<List<Kos>> searchKos(KosFilter filter);
 }
 
-/// Implementasi [KosRepository] dan [KosSearchRepository] menggunakan Supabase PostgREST.
-class SupabaseKosRepository implements KosSearchRepository {
+/// Kontrak tambahan untuk membaca daftar kos milik pemilik tertentu.
+abstract class OwnerKosRepository implements KosRepository {
+  /// Mengambil daftar kos yang dimiliki oleh [ownerId].
+  Future<List<Kos>> fetchKosByOwner(String ownerId);
+}
+
+/// Implementasi [KosRepository], [KosSearchRepository], dan [OwnerKosRepository] menggunakan Supabase PostgREST.
+class SupabaseKosRepository
+    implements KosSearchRepository, OwnerKosRepository {
   SupabaseKosRepository({this.client});
 
   final SupabaseClient? client;
@@ -137,6 +144,19 @@ class SupabaseKosRepository implements KosSearchRepository {
 
   @override
   Future<List<Kos>> fetchKosList() => searchKos(const KosFilter());
+
+  @override
+  Future<List<Kos>> fetchKosByOwner(String ownerId) async {
+    final response = await _supabase
+        .from('kos')
+        .select()
+        .eq('owner_id', ownerId)
+        .order('created_at', ascending: false);
+
+    return response
+        .map<Kos>((row) => Kos.fromJson(Map<String, dynamic>.from(row)))
+        .toList();
+  }
 
   @override
   Future<List<Kos>> searchKos(KosFilter filter) async {
