@@ -1,16 +1,24 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:kosfinder/app.dart';
 import 'package:kosfinder/core/external_launcher.dart';
+import 'package:kosfinder/core/location_helper.dart';
 import 'package:kosfinder/core/supabase_config.dart';
 import 'package:kosfinder/models/kos.dart';
 import 'package:kosfinder/models/user_profile.dart';
+import 'package:kosfinder/providers/auth_provider.dart';
+import 'package:kosfinder/providers/kos_list_provider.dart';
+import 'package:kosfinder/providers/owner_kos_provider.dart';
 import 'package:kosfinder/repositories/auth_repository.dart';
 import 'package:kosfinder/repositories/kos_repository.dart';
 import 'package:kosfinder/screens/kos_detail_screen.dart';
+import 'package:kosfinder/screens/kos_form_screen.dart';
 import 'package:kosfinder/widgets/kos_filter_sheet.dart';
+import 'package:provider/provider.dart';
 
 class _FakeKosRepository implements KosRepository {
   _FakeKosRepository(this.onFetch);
@@ -19,6 +27,77 @@ class _FakeKosRepository implements KosRepository {
 
   @override
   Future<List<Kos>> fetchKosList() => onFetch();
+}
+
+class _FakeCrudKosRepository implements OwnerKosRepository {
+  _FakeCrudKosRepository({List<Kos>? initialItems})
+      : items = List<Kos>.from(initialItems ?? const <Kos>[]);
+
+  final List<Kos> items;
+  int _counter = 0;
+
+  @override
+  Future<List<Kos>> fetchKosList() async => List<Kos>.from(items);
+
+  @override
+  Future<List<Kos>> fetchKosByOwner(String ownerId) async =>
+      items.where((kos) => kos.ownerId == ownerId).toList();
+
+  @override
+  Future<String> uploadKosPhoto({
+    required String ownerId,
+    required KosPhotoUpload photo,
+  }) async {
+    _counter++;
+    return 'https://example.supabase.co/storage/v1/object/public/kos-photos/$ownerId/${_counter}_${photo.fileName}';
+  }
+
+  @override
+  Future<void> deleteKosPhotoByUrl(String publicUrl) async {}
+
+  @override
+  Future<Kos> createKos(Kos kos) async {
+    _counter++;
+    final created = kos.copyWith(id: 'kos-new-$_counter');
+    items.insert(0, created);
+    return created;
+  }
+
+  @override
+  Future<Kos> updateKos(Kos kos) async {
+    final index = items.indexWhere((e) => e.id == kos.id);
+    items[index] = kos;
+    return kos;
+  }
+
+  @override
+  Future<void> deleteKos({
+    required String kosId,
+    required String ownerId,
+  }) async {
+    items.removeWhere((e) => e.id == kosId && e.ownerId == ownerId);
+  }
+}
+
+class _FakeLocationGateway implements LocationGateway {
+  const _FakeLocationGateway();
+
+  @override
+  Future<bool> isLocationServiceEnabled() async => true;
+
+  @override
+  Future<LocationPermission> checkPermission() async =>
+      LocationPermission.whileInUse;
+
+  @override
+  Future<LocationPermission> requestPermission() async =>
+      LocationPermission.whileInUse;
+
+  @override
+  Future<GpsCoordinates> getCurrentPosition() async => const GpsCoordinates(
+        latitude: -8.1165,
+        longitude: 115.0882,
+      );
 }
 
 class _FakeAuthRepository implements AuthRepository {
@@ -563,5 +642,209 @@ void main() {
 
     expect(find.text('Akses Ditolak'), findsOneWidget);
     expect(find.text('Masuk sebagai Pemilik Kos'), findsOneWidget);
+  });
+
+  testWidgets(
+      'KosFormScreen memvalidasi input, mengambil GPS opsional, dan menambah kos',
+      (WidgetTester tester) async {
+    final crudRepo = _FakeCrudKosRepository();
+    final ownerProfile = UserProfile(
+      id: 'owner-1',
+      email: 'pemilik@example.com',
+      role: UserRole.pemilikKos,
+      createdAt: DateTime.utc(2026, 11, 27),
+    );
+    final authProvider = AuthProvider(
+      repository: _FakeAuthRepository(initialProfile: ownerProfile),
+    );
+    await authProvider.restoreSession();
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
+          ChangeNotifierProvider<KosListProvider>(
+            create: (_) => KosListProvider(repository: crudRepo),
+          ),
+          ChangeNotifierProvider<OwnerKosProvider>(
+            create: (_) => OwnerKosProvider(repository: crudRepo),
+          ),
+        ],
+        child: MaterialApp(
+          home: KosFormScreen(
+            locationHelper: const LocationHelper(
+              gateway: _FakeLocationGateway(),
+            ),
+            onPickPhotos: (_) async => <KosPhotoUpload>[
+              KosPhotoUpload(
+                fileName: 'kamar.png',
+                bytes: Uint8List.fromList(const <int>[
+                  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00,
+                  0x00, 0x0D, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01,
+                  0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F,
+                  0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41,
+                  0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00, 0x05, 0x00,
+                  0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49,
+                  0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+                ]),
+                contentType: 'image/png',
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final submitButton = find.widgetWithText(FilledButton, 'Simpan Kos');
+    await tester.ensureVisible(submitButton);
+    await tester.pumpAndSettle();
+    await tester.tap(submitButton);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Unggah minimal 1 foto kos.'), findsOneWidget);
+    expect(find.text('Nama kos wajib diisi.'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Pilih Foto'));
+    await tester.tap(find.text('Pilih Foto'));
+    await tester.pumpAndSettle();
+    expect(find.text('Foto Kos (1/3)'), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Nama Kos'),
+      'Kos Mawar Baru',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Alamat Lengkap'),
+      'Jl. Udayana No. 20',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Harga / Bulan (Rp)'),
+      '800000',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Jarak Kampus (m)'),
+      '350',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Nomor WhatsApp Pemilik'),
+      '6281234567890',
+    );
+
+    final gpsButton = find.text('Ambil Lokasi Saat Ini');
+    await tester.ensureVisible(gpsButton);
+    await tester.tap(gpsButton);
+    await tester.pumpAndSettle();
+
+    expect(find.text('-8.116500'), findsOneWidget);
+    expect(find.text('115.088200'), findsOneWidget);
+
+    ScaffoldMessenger.of(tester.element(submitButton)).hideCurrentSnackBar();
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(submitButton);
+    await tester.pumpAndSettle();
+    await tester.tap(submitButton);
+    await tester.pumpAndSettle();
+
+    expect(crudRepo.items.length, 1);
+    expect(crudRepo.items.first.name, 'Kos Mawar Baru');
+    expect(crudRepo.items.first.monthlyPrice, 800000);
+    expect(crudRepo.items.first.latitude, closeTo(-8.1165, 0.0001));
+  });
+
+  testWidgets('KosFormScreen mode edit mengubah data kos milik sendiri', (
+    WidgetTester tester,
+  ) async {
+    final existing = _sampleKos().copyWith(
+      photoUrls: const <String>[
+        'https://example.supabase.co/storage/v1/object/public/kos-photos/owner-1/foto1.jpg',
+      ],
+    );
+    final crudRepo = _FakeCrudKosRepository(initialItems: <Kos>[existing]);
+    final ownerProfile = UserProfile(
+      id: 'owner-1',
+      email: 'pemilik@example.com',
+      role: UserRole.pemilikKos,
+      createdAt: DateTime.utc(2026, 11, 27),
+    );
+    final authProvider = AuthProvider(
+      repository: _FakeAuthRepository(initialProfile: ownerProfile),
+    );
+    await authProvider.restoreSession();
+
+    final ownerKosProvider = OwnerKosProvider(repository: crudRepo);
+    await ownerKosProvider.loadOwnerKos('owner-1');
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
+          ChangeNotifierProvider<KosListProvider>(
+            create: (_) => KosListProvider(repository: crudRepo),
+          ),
+          ChangeNotifierProvider<OwnerKosProvider>.value(
+            value: ownerKosProvider,
+          ),
+        ],
+        child: MaterialApp(
+          home: KosFormScreen(existingKos: existing),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Edit Kos'), findsOneWidget);
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Harga / Bulan (Rp)'),
+      '950000',
+    );
+
+    final saveButton = find.widgetWithText(FilledButton, 'Simpan Perubahan');
+    await tester.ensureVisible(saveButton);
+    await tester.tap(saveButton);
+    await tester.pumpAndSettle();
+
+    expect(crudRepo.items.first.monthlyPrice, 950000);
+  });
+
+  testWidgets(
+      'OwnerKosListScreen menampilkan dialog konfirmasi hapus dan menghapus kos',
+      (WidgetTester tester) async {
+    final crudRepo = _FakeCrudKosRepository(initialItems: <Kos>[_sampleKos()]);
+    await tester.pumpWidget(
+      KosFinderApp(
+        config: _validConfig,
+        authRepository: _FakeAuthRepository(
+          initialProfile: UserProfile(
+            id: 'owner-1',
+            email: 'pemilik@example.com',
+            role: UserRole.pemilikKos,
+            createdAt: DateTime.utc(2026, 11, 27),
+          ),
+        ),
+        kosRepository: crudRepo,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Kelola Kos'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Kos Melati Kampus'), findsOneWidget);
+
+    final deleteButton = find.text('Hapus');
+    await tester.drag(find.byType(ListView), const Offset(0, -300));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(deleteButton);
+    await tester.pumpAndSettle();
+    await tester.tap(deleteButton);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Hapus Kos?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Hapus'));
+    await tester.pumpAndSettle();
+
+    expect(crudRepo.items, isEmpty);
+    expect(find.text('Belum Ada Kos Didaftarkan'), findsOneWidget);
   });
 }

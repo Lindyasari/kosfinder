@@ -8,6 +8,7 @@ import 'providers/owner_kos_provider.dart';
 import 'repositories/auth_repository.dart';
 import 'repositories/kos_repository.dart';
 import 'screens/home_kos_list_screen.dart';
+import 'screens/kos_form_screen.dart';
 import 'screens/owner_kos_list_screen.dart';
 
 /// Root widget aplikasi KosFinder.
@@ -21,6 +22,7 @@ class KosFinderApp extends StatelessWidget {
   });
 
   static const String ownerKosRoute = '/owner-kos';
+  static const String kosFormRoute = '/owner-kos/form';
 
   final SupabaseConfig config;
   final String? configError;
@@ -60,6 +62,7 @@ class KosFinderApp extends StatelessWidget {
             : const HomeKosListScreen(),
         routes: <String, WidgetBuilder>{
           ownerKosRoute: (_) => const OwnerKosListScreen(),
+          kosFormRoute: (_) => const KosFormScreen(),
         },
       ),
     );
