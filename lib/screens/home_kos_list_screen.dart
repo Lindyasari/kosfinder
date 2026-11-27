@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../models/kos.dart';
 import '../providers/kos_list_provider.dart';
 import '../widgets/kos_card.dart';
 import 'about_screen.dart';
+import 'kos_detail_screen.dart';
 
 /// Beranda utama daftar kos publik untuk pencari kos (termasuk mode guest).
 class HomeKosListScreen extends StatefulWidget {
@@ -32,6 +34,14 @@ class _HomeKosListScreenState extends State<HomeKosListScreen> {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => const AboutScreen(),
+      ),
+    );
+  }
+
+  void _openDetail(Kos kos) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => KosDetailScreen(kos: kos),
       ),
     );
   }
@@ -88,7 +98,10 @@ class _HomeKosListScreenState extends State<HomeKosListScreen> {
         itemCount: provider.items.length,
         itemBuilder: (context, index) {
           final kos = provider.items[index];
-          return KosCard(kos: kos);
+          return KosCard(
+            kos: kos,
+            onTap: () => _openDetail(kos),
+          );
         },
       ),
     );

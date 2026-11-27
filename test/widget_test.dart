@@ -3,9 +3,11 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kosfinder/app.dart';
+import 'package:kosfinder/core/external_launcher.dart';
 import 'package:kosfinder/core/supabase_config.dart';
 import 'package:kosfinder/models/kos.dart';
 import 'package:kosfinder/repositories/kos_repository.dart';
+import 'package:kosfinder/screens/kos_detail_screen.dart';
 
 class _FakeKosRepository implements KosRepository {
   _FakeKosRepository(this.onFetch);
@@ -14,6 +16,13 @@ class _FakeKosRepository implements KosRepository {
 
   @override
   Future<List<Kos>> fetchKosList() => onFetch();
+}
+
+class _FailingExternalLauncher implements ExternalLauncher {
+  const _FailingExternalLauncher();
+
+  @override
+  Future<bool> launchExternalUrl(Uri uri) async => false;
 }
 
 Kos _sampleKos() {
@@ -132,5 +141,51 @@ void main() {
 
     expect(find.text('Tentang Aplikasi'), findsOneWidget);
     expect(find.text('2415051017 - Ni Komang Tri Lindyasari'), findsOneWidget);
+  });
+
+  testWidgets('Tap kartu kos membuka KosDetailScreen dengan aksi Maps dan WA',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      KosFinderApp(
+        config: _validConfig,
+        kosRepository: _FakeKosRepository(
+          () async => <Kos>[_sampleKos()],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Kos Melati Kampus'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Buka di Google Maps'), findsOneWidget);
+    expect(find.text('Hubungi Pemilik via WhatsApp'), findsOneWidget);
+    expect(find.text('500 m'), findsOneWidget);
+    expect(find.text('Jl. Udayana No. 12'), findsOneWidget);
+  });
+
+  testWidgets('KosDetailScreen menampilkan SnackBar saat WhatsApp gagal dibuka',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: KosDetailScreen(
+          kos: _sampleKos(),
+          externalLauncher: const _FailingExternalLauncher(),
+        ),
+      ),
+    );
+
+    final whatsappButton = find.text('Hubungi Pemilik via WhatsApp');
+    await tester.ensureVisible(whatsappButton);
+    await tester.pumpAndSettle();
+    await tester.tap(whatsappButton);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text(
+        'Gagal membuka WhatsApp. Pastikan WhatsApp terpasang di perangkat.',
+      ),
+      findsOneWidget,
+    );
   });
 }
