@@ -60,6 +60,38 @@ class _OwnerKosListScreenState extends State<OwnerKosListScreen> {
     );
   }
 
+  Future<void> _toggleAvailability(Kos kos, String ownerId) async {
+    final ownerKosProvider = context.read<OwnerKosProvider>();
+    final kosListProvider = context.read<KosListProvider>();
+    final updated = await ownerKosProvider.toggleAvailabilityStatus(
+      kos: kos,
+      ownerId: ownerId,
+    );
+
+    if (!mounted) {
+      return;
+    }
+
+    if (updated != null) {
+      kosListProvider.loadKosList();
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              'Status "${updated.name}" diubah menjadi ${updated.availabilityStatus}.',
+            ),
+          ),
+        );
+    } else if (ownerKosProvider.submitError != null) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text(ownerKosProvider.submitError!)),
+        );
+    }
+  }
+
   Future<void> _confirmAndDelete(Kos kos, String ownerId) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -191,9 +223,25 @@ class _OwnerKosListScreenState extends State<OwnerKosListScreen> {
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 8,
+                  runSpacing: 4,
                   children: [
+                    OutlinedButton.icon(
+                      onPressed: provider.isSubmitting
+                          ? null
+                          : () => _toggleAvailability(kos, ownerId),
+                      icon: Icon(
+                        kos.isAvailable
+                            ? Icons.block_outlined
+                            : Icons.check_circle_outline,
+                        size: 18,
+                      ),
+                      label: Text(
+                        kos.isAvailable ? 'Tandai Penuh' : 'Tandai Tersedia',
+                      ),
+                    ),
                     OutlinedButton.icon(
                       onPressed: provider.isSubmitting
                           ? null
@@ -201,7 +249,6 @@ class _OwnerKosListScreenState extends State<OwnerKosListScreen> {
                       icon: const Icon(Icons.edit_outlined, size: 18),
                       label: const Text('Edit'),
                     ),
-                    const SizedBox(width: 8),
                     TextButton.icon(
                       onPressed: provider.isSubmitting
                           ? null

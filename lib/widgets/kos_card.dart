@@ -65,6 +65,9 @@ class KosCard extends StatelessWidget {
                       const SizedBox(width: 8),
                       _StatusChip(
                         label: kos.availabilityStatus,
+                        icon: kos.isAvailable
+                            ? Icons.check_circle_outline
+                            : Icons.block_outlined,
                         backgroundColor: kos.isAvailable
                             ? colorScheme.primaryContainer
                             : colorScheme.errorContainer,
@@ -165,11 +168,13 @@ class _StatusChip extends StatelessWidget {
     required this.label,
     required this.backgroundColor,
     required this.foregroundColor,
+    this.icon,
   });
 
   final String label;
   final Color backgroundColor;
   final Color foregroundColor;
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
@@ -179,12 +184,21 @@ class _StatusChip extends StatelessWidget {
         color: backgroundColor,
         borderRadius: BorderRadius.circular(12),
       ),
-      child: Text(
-        label,
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: foregroundColor,
-              fontWeight: FontWeight.w600,
-            ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 13, color: foregroundColor),
+            const SizedBox(width: 4),
+          ],
+          Text(
+            label,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: foregroundColor,
+                  fontWeight: FontWeight.w600,
+                ),
+          ),
+        ],
       ),
     );
   }

@@ -96,6 +96,9 @@ class _KosDetailViewState extends State<_KosDetailView> {
                       const SizedBox(width: 8),
                       _DetailBadge(
                         label: kos.availabilityStatus,
+                        icon: kos.isAvailable
+                            ? Icons.check_circle_outline
+                            : Icons.block_outlined,
                         backgroundColor: kos.isAvailable
                             ? colorScheme.primaryContainer
                             : colorScheme.errorContainer,
@@ -105,6 +108,39 @@ class _KosDetailViewState extends State<_KosDetailView> {
                       ),
                     ],
                   ),
+                  if (!kos.isAvailable) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colorScheme.errorContainer.withAlpha(140),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.info_outline,
+                            size: 18,
+                            color: colorScheme.onErrorContainer,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Saat ini kamar kos berstatus Penuh.',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colorScheme.onErrorContainer,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 12),
                   Text(
                     kos.name,
@@ -297,11 +333,13 @@ class _DetailBadge extends StatelessWidget {
     required this.label,
     required this.backgroundColor,
     required this.foregroundColor,
+    this.icon,
   });
 
   final String label;
   final Color backgroundColor;
   final Color foregroundColor;
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
@@ -311,12 +349,21 @@ class _DetailBadge extends StatelessWidget {
         color: backgroundColor,
         borderRadius: BorderRadius.circular(14),
       ),
-      child: Text(
-        label,
-        style: Theme.of(context).textTheme.labelMedium?.copyWith(
-              color: foregroundColor,
-              fontWeight: FontWeight.w600,
-            ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 15, color: foregroundColor),
+            const SizedBox(width: 5),
+          ],
+          Text(
+            label,
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: foregroundColor,
+                  fontWeight: FontWeight.w600,
+                ),
+          ),
+        ],
       ),
     );
   }

@@ -236,6 +236,51 @@ class OwnerKosProvider extends ChangeNotifier {
     }
   }
 
+  /// Mengubah cepat status ketersediaan (`Tersedia` <-> `Penuh`) kos milik sendiri.
+  Future<Kos?> toggleAvailabilityStatus({
+    required Kos kos,
+    required String ownerId,
+  }) async {
+    if (_isSubmitting) {
+      return null;
+    }
+
+    if (kos.ownerId != ownerId) {
+      _submitError =
+          'Anda tidak memiliki izin mengubah status kos milik pemilik lain.';
+      notifyListeners();
+      return null;
+    }
+
+    final repo = _requireOwnerRepository();
+    if (repo == null) {
+      return null;
+    }
+
+    final nextStatus = kos.isAvailable ? 'Penuh' : 'Tersedia';
+    _isSubmitting = true;
+    _submitError = null;
+    notifyListeners();
+
+    try {
+      final updated = await repo.updateAvailabilityStatus(
+        kosId: kos.id,
+        ownerId: ownerId,
+        status: nextStatus,
+      );
+      _items = List<Kos>.unmodifiable(
+        _items.map((item) => item.id == updated.id ? updated : item),
+      );
+      return updated;
+    } catch (error) {
+      _submitError = _mapSubmitErrorMessage(error, action: 'mengubah status');
+      return null;
+    } finally {
+      _isSubmitting = false;
+      notifyListeners();
+    }
+  }
+
   /// Menghapus kos milik sendiri beserta foto-fotonya di bucket `kos-photos`.
   Future<bool> deleteKos({
     required Kos kos,

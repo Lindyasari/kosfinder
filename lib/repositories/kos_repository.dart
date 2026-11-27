@@ -193,6 +193,13 @@ abstract class OwnerKosRepository implements KosRepository {
   /// Memperbarui listing kos milik `ownerId`.
   Future<Kos> updateKos(Kos kos);
 
+  /// Mengubah cepat status ketersediaan (`Tersedia` / `Penuh`) milik `ownerId`.
+  Future<Kos> updateAvailabilityStatus({
+    required String kosId,
+    required String ownerId,
+    required String status,
+  });
+
   /// Menghapus listing kos milik `ownerId`.
   Future<void> deleteKos({
     required String kosId,
@@ -279,6 +286,29 @@ class SupabaseKosRepository
     if (row == null) {
       throw const KosPermissionException(
         'Kos tidak ditemukan atau Anda tidak memiliki izin mengubah kos ini.',
+      );
+    }
+
+    return Kos.fromJson(Map<String, dynamic>.from(row));
+  }
+
+  @override
+  Future<Kos> updateAvailabilityStatus({
+    required String kosId,
+    required String ownerId,
+    required String status,
+  }) async {
+    final row = await _supabase
+        .from('kos')
+        .update(<String, dynamic>{'availability_status': status})
+        .eq('id', kosId)
+        .eq('owner_id', ownerId)
+        .select()
+        .maybeSingle();
+
+    if (row == null) {
+      throw const KosPermissionException(
+        'Kos tidak ditemukan atau Anda tidak memiliki izin mengubah status kos ini.',
       );
     }
 

@@ -71,6 +71,18 @@ class _FakeCrudKosRepository implements OwnerKosRepository {
   }
 
   @override
+  Future<Kos> updateAvailabilityStatus({
+    required String kosId,
+    required String ownerId,
+    required String status,
+  }) async {
+    final index = items.indexWhere((e) => e.id == kosId && e.ownerId == ownerId);
+    final updated = items[index].copyWith(availabilityStatus: status);
+    items[index] = updated;
+    return updated;
+  }
+
+  @override
   Future<void> deleteKos({
     required String kosId,
     required String ownerId,
@@ -846,5 +858,57 @@ void main() {
 
     expect(crudRepo.items, isEmpty);
     expect(find.text('Belum Ada Kos Didaftarkan'), findsOneWidget);
+  });
+
+  testWidgets(
+      'Ubah cepat status Tersedia <-> Penuh tampil di OwnerKosListScreen, KosCard, dan KosDetailScreen',
+      (WidgetTester tester) async {
+    final crudRepo = _FakeCrudKosRepository(initialItems: <Kos>[_sampleKos()]);
+    await tester.pumpWidget(
+      KosFinderApp(
+        config: _validConfig,
+        authRepository: _FakeAuthRepository(
+          initialProfile: UserProfile(
+            id: 'owner-1',
+            email: 'pemilik@example.com',
+            role: UserRole.pemilikKos,
+            createdAt: DateTime.utc(2026, 11, 27),
+          ),
+        ),
+        kosRepository: crudRepo,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Kelola Kos'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tersedia'), findsOneWidget);
+    expect(find.text('Tandai Penuh'), findsOneWidget);
+
+    await tester.drag(find.byType(ListView), const Offset(0, -300));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Tandai Penuh'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tandai Penuh'));
+    await tester.pumpAndSettle();
+
+    expect(crudRepo.items.first.availabilityStatus, 'Penuh');
+    expect(find.text('Penuh'), findsOneWidget);
+    expect(find.text('Tandai Tersedia'), findsOneWidget);
+
+    // Buka KosDetailScreen untuk memastikan status Penuh dan banner tampil
+    await tester.drag(find.byType(ListView), const Offset(0, 300));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Kos Melati Kampus'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kos Melati Kampus'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Penuh'), findsOneWidget);
+    expect(
+      find.text('Saat ini kamar kos berstatus Penuh.'),
+      findsOneWidget,
+    );
   });
 }

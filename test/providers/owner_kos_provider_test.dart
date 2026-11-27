@@ -76,6 +76,28 @@ class _FakeOwnerKosRepository implements OwnerKosRepository {
   }
 
   @override
+  Future<Kos> updateAvailabilityStatus({
+    required String kosId,
+    required String ownerId,
+    required String status,
+  }) async {
+    if (updateError != null) {
+      throw updateError!;
+    }
+    final index = _store.indexWhere(
+      (item) => item.id == kosId && item.ownerId == ownerId,
+    );
+    if (index == -1) {
+      throw const KosPermissionException(
+        'Kos tidak ditemukan atau Anda tidak memiliki izin mengubah status kos ini.',
+      );
+    }
+    final updated = _store[index].copyWith(availabilityStatus: status);
+    _store[index] = updated;
+    return updated;
+  }
+
+  @override
   Future<void> deleteKos({
     required String kosId,
     required String ownerId,
@@ -352,6 +374,35 @@ void main() {
       );
       expect(rlsBlocked, isNull);
       expect(provider.submitError, contains('RLS'));
+    });
+
+    test('toggleAvailabilityStatus mengubah Tersedia <-> Penuh dan menolak non-pemilik',
+        () async {
+      final existing = _sampleKos(id: 'kos-toggle', ownerId: 'owner-1');
+      final repo = _FakeOwnerKosRepository(initialItems: <Kos>[existing]);
+      final provider = OwnerKosProvider(repository: repo);
+      await provider.loadOwnerKos('owner-1');
+
+      final toPenuh = await provider.toggleAvailabilityStatus(
+        kos: provider.items.first,
+        ownerId: 'owner-1',
+      );
+      expect(toPenuh?.availabilityStatus, 'Penuh');
+      expect(provider.items.first.isAvailable, isFalse);
+
+      final toTersedia = await provider.toggleAvailabilityStatus(
+        kos: provider.items.first,
+        ownerId: 'owner-1',
+      );
+      expect(toTersedia?.availabilityStatus, 'Tersedia');
+      expect(provider.items.first.isAvailable, isTrue);
+
+      final blocked = await provider.toggleAvailabilityStatus(
+        kos: provider.items.first,
+        ownerId: 'owner-lain',
+      );
+      expect(blocked, isNull);
+      expect(provider.submitError, contains('tidak memiliki izin'));
     });
   });
 }
